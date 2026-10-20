@@ -18,10 +18,8 @@ ASR's text output.
 
 ## Install
 
-From a clone:
-
 ```
-pip install .
+pip install arabic-itn
 ```
 
 Python 3.8+, no dependencies.

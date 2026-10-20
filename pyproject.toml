@@ -12,6 +12,10 @@ authors = [{ name = "Sohaib Thiab" }]
 requires-python = ">=3.8"
 keywords = ["arabic", "nlp", "asr", "inverse-text-normalization", "voice-agents", "speech-to-text"]
 
+[project.urls]
+Homepage = "https://github.com/sohaibt/arabic-itn"
+Issues = "https://github.com/sohaibt/arabic-itn/issues"
+
 [project.scripts]
 arabic-itn = "arabic_itn.__main__:main"
 
