@@ -90,8 +90,8 @@ python -m unittest
 
 ## Limits
 
-Rule-based, not a learned model. It covers common forms, not every dialect. See `backlog.md` for
-what is planned and `BUILD_REPORT.md` for known gaps.
+Rule-based, not a learned model. It covers common forms, not every dialect. If it gets a form
+wrong, open an issue with the input and the output you expected.
 
 ## License
 
