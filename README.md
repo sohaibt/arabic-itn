@@ -53,20 +53,23 @@ python -m arabic_itn < transcripts.txt
 
 - **Digits**: Arabic-Indic (٠-٩) and Persian (۰-۹) digits to 0-9.
 - **Number words**: MSA and common Gulf / Egyptian / Levantine forms, masculine and feminine,
-  teens (خمسة عشر, خمستاشر, خمسطعش), hundreds (ميتين, تلتمية, خمس مية), thousands
-  (ألف, ألفين, تلات تلاف, عشرين ألف) and millions. Lone small words stay as words
+  teens (خمسة عشر, خمستاشر, خمسطعش), hundreds (ميتين, مئتا, تلتمية, خمس مية), thousands
+  (ألف, ألفين, تلات تلاف, عشرين ألف) and millions. Spoken decimals (`فاصلة` / `نقطة` / `بوينت` /
+  `point`) and scale halves (`مليون ونص`, `ألف وربع`). Lone small words stay as words
   ("واحد صاحبي", "ألف مبروك", "خمسة ستة أيام").
-- **Phones**: digit-by-digit or grouped speech, دبل/double and تريبل/triple, زائد/plus and 00
-  prefixes. Saudi and UAE mobiles become E.164. A local `05...` number takes the `country`
-  argument (default `SA`), because both countries use 05 prefixes. Other digit runs of 3 or more
-  digits (OTP codes) become plain digits.
-- **Money**: ريال/درهم/جنيه/دولار to SAR/AED/EGP/USD, with هللة/فلس/قرش/سنت subunits and dual forms
-  (ريالين).
+- **Phones**: digit-by-digit or grouped speech, including English digit words (`zero`…`nine`,
+  `oh`), دبل/double and تريبل/triple, زائد/plus and 00 prefixes. Saudi, UAE and Egyptian mobiles
+  and landlines become E.164, plus explicitly prefixed Kuwait / Qatar / Bahrain / Oman / Jordan
+  numbers. A local number takes the `country` argument (`SA`, `AE` or `EG`). Other digit runs of
+  3 or more digits (OTP codes) become plain digits.
+- **Money**: ريال/درهم/جنيه/دولار to SAR/AED/EGP/USD, with هللة/فلس/قرش/سنت subunits, dual forms
+  (ريالين), spoken decimals (`عشرة فاصلة خمسة ريال`) and ونص/وربع (`ريال ونص`).
 - **Times**: "الساعة ..." with ونص/وربع/وتلت/إلا ربع/minutes, MSA ordinals (الثالثة والنصف), and
   period words (الصبح, الظهر, العصر, المسا, بالليل) to 24-hour time. Without a period word the hour
   stays as spoken (03:30). Without "الساعة" a period word is required.
-- **Dates**: [weekday] day [من] month [سنة] year to ISO dates. Gregorian and Levantine month names,
-  or "شهر عشرة". Only converted when the year is given. Invalid dates are left alone.
+- **Dates**: day-first or month-first Gregorian dates with a year, and Hijri dates formatted as
+  `YYYY-MM-DD AH`. Gregorian, Levantine and Hijri month names, or "شهر عشرة". Only converted when
+  the year is given. Invalid dates are left alone.
 - **Emails**: Latin words, English letter names in Arabic script (اس ايه ار ايه), at/آت,
   dot/دوت/نقطة, underscore, dash, and common domains said in Arabic (جيميل, هوتميل, ياهو, كوم).
 - **Order IDs**: letters then digits to `AB-1234`. A trigger word just before it (رقم الطلب, الكود,
@@ -80,7 +83,8 @@ python -m arabic_itn < transcripts.txt
   process.
 - **Built for the values agents act on**: Gulf phone shapes, SAR/AED, order IDs, code-switched
   English letters.
-- **Public test set**: `tests/cases.tsv` has 233 utterance/expected pairs. Add yours.
+- **Public test set**: `tests/cases.tsv` has the original 233 utterance/expected pairs plus v1.1
+  coverage. Add yours.
 
 ## Tests
 
