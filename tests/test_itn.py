@@ -305,9 +305,13 @@ class MonthFirstAndHijri(unittest.TestCase):
     def test_hijri_dates(self):
         self.assertEqual(t("خمسة عشر رمضان ألف وأربعمية وسبعة وأربعين"), "1447-09-15 AH")
         self.assertEqual(t("رمضان خمسة عشر 1447 هجرية"), "1447-09-15 AH")
+        self.assertEqual(t("ورمضان خمسة عشر ١٤٤٧ هـ"), "و1447-09-15 AH")
+        self.assertEqual(t("وأكتوبر ١٥ ٢٠٢٦"), "و2026-10-15")
+        self.assertEqual(t("خمسة عشر رمضان 1447 جــداً"), "1447-09-15 AH جــداً")
         self.assertEqual(t("خمسة عشر صفر ألف وأربعمية وسبعة وأربعين"), "1447-02-15 AH")
         self.assertEqual(t("صفر"), "صفر")
         self.assertEqual(t("العاشر من رمضان"), "العاشر من رمضان")
+        self.assertEqual(t("عشرة فاصلة مية وخمسة وعشرين ريال"), "10.125 ريال")
 
     def test_hijri_span(self):
         r = normalize("الموعد خمسة عشر رمضان 1447")

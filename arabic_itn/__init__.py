@@ -426,6 +426,8 @@ def _match_money(toks, i, country):
     if j < n and toks[j].key in _CUR_ADJ and not toks[j - 1].post:
         j += 1
     cents = _money_cents(frac) if frac is not None else None
+    if cents is None and frac is not None:
+        return None
     if cents is None and j < n and toks[j].conj and not toks[j - 1].post:
         r = _number(toks, j)
         if r and r[1] < 100 and r[0] < n and _SUBUNIT.get(toks[r[0]].key) == code:
@@ -600,8 +602,7 @@ def _read_year(toks, j, lo, hi, hijri=False):
         return None
     end = r[0]
     if hijri and end < n:
-        core = _DIACRITICS.sub("", toks[end].core)
-        if toks[end].key in _HIJRI_ERA or "ـ" in toks[end].core or core in ("هـ",):
+        if toks[end].key in _HIJRI_ERA or (toks[end].key == "ه" and ("ـ" in toks[end].core or toks[end].core == "ه")):
             end += 1
     return end, r[1]
 
@@ -778,7 +779,7 @@ def _match_order(toks, i, country):
 _MATCHERS = [_match_email, _match_order, _match_date, _match_time, _match_money, _match_digits, _match_number]
 
 _KNOWN = (set(_NUMS) | set(_PLUS) | set(_REPEAT) | set(_CURRENCY) | set(_DUAL) | set(_SUBUNIT)
-          | set(_ORD) | set(_FRACTION) | set(_DECIMAL))
+          | set(_ORD) | set(_FRACTION) | set(_DECIMAL) | set(_MONTHS) | set(_HIJRI))
 
 
 def normalize(text, country="SA"):
