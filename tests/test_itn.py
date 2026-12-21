@@ -63,7 +63,8 @@ class Phones(unittest.TestCase):
 
     def test_double_and_triple(self):
         self.assertEqual(t("صفر خمسة دبل خمسة واحد اتنين تريبل تلاتة ستة"), "+966555123336")
-        self.assertEqual(t("zero five double five واحد اتنين تلاتة اربعة خمسة ستة"), "zero five double five 123456")
+        self.assertEqual(t("zero five double five واحد اتنين تلاتة اربعة خمسة ستة"), "+966555123456")
+        self.assertEqual(t("zero five double five واحد اتنين تلاتة اربعة خمسة ستة", country="AE"), "+971555123456")
 
     def test_international_prefix(self):
         self.assertEqual(t("زائد تسعة سبعة واحد خمسة صفر واحد اتنين تلاتة اربعة خمسة ستة سبعة"), "+971501234567")
@@ -215,6 +216,107 @@ class Cli(unittest.TestCase):
     def test_country_flag(self):
         rows = self.run_cli("صفر خمسة صفر واحد اتنين تلاتة اربعة خمسة ستة سبعة", "--country", "AE")
         self.assertEqual(rows[0]["text"], "+971501234567")
+
+
+class DecimalsAndHalves(unittest.TestCase):
+    def test_spoken_decimals(self):
+        self.assertEqual(t("تلاتة فاصلة خمسة"), "3.5")
+        self.assertEqual(t("ثلاثة فاصلة خمسة وعشرين"), "3.25")
+        self.assertEqual(t("صفر فاصلة خمسة"), "0.5")
+        self.assertEqual(t("اثنين بوينت خمسة"), "2.5")
+        self.assertEqual(t("واحد فاصلة صفر خمسة"), "1.05")
+        self.assertEqual(t("ثلاثة point خمسة"), "3.5")
+        self.assertEqual(t("عشرة فاصلة خمسة ريال"), "10.50 SAR")
+
+    def test_email_dot_still_wins(self):
+        self.assertEqual(t("sara نقطة ali آت جيميل دوت كوم"), "sara.ali@gmail.com")
+
+    def test_scale_halves(self):
+        self.assertEqual(t("مليون ونص"), "1500000")
+        self.assertEqual(t("ألف ونص"), "1500")
+        self.assertEqual(t("ألفين ونص"), "2500")
+        self.assertEqual(t("مليون وربع"), "1250000")
+        self.assertEqual(t("تلاتة مليون ونص"), "3500000")
+        self.assertEqual(t("مليونين ونص"), "2500000")
+
+    def test_money_halves(self):
+        self.assertEqual(t("ريال ونص"), "1.50 SAR")
+        self.assertEqual(t("درهم ونص"), "1.50 AED")
+        self.assertEqual(t("جنيه ونص"), "1.50 EGP")
+        self.assertEqual(t("دولار ونص"), "1.50 USD")
+        self.assertEqual(t("ريال وربع"), "1.25 SAR")
+        self.assertEqual(t("عشرة ريال ونص"), "10.50 SAR")
+        self.assertEqual(t("خمسة دولار وربع"), "5.25 USD")
+        self.assertEqual(t("ريالين ونص"), "2.50 SAR")
+        self.assertEqual(t("مليون ونص ريال"), "1500000 SAR")
+        self.assertEqual(t("ألف ونص ريال"), "1500 SAR")
+
+    def test_times_still_win(self):
+        self.assertEqual(t("الساعة تلاتة ونص"), "الساعة 03:30")
+        self.assertEqual(t("تلاتة ونص العصر"), "15:30")
+
+    def test_construct_hundreds(self):
+        self.assertEqual(t("مئتا ألف"), "200000")
+        self.assertEqual(t("مائتا ألف"), "200000")
+        self.assertEqual(t("ميتا ألف"), "200000")
+        self.assertEqual(t("مئتا مليون"), "200000000")
+        self.assertEqual(t("مئتا ألف وخمسين"), "200050")
+        self.assertEqual(t("ثلاثمئة ألف"), "300000")
+        self.assertEqual(t("ثلاثمائة ألف"), "300000")
+        self.assertEqual(t("خمسمئة ألف"), "500000")
+
+
+class EnglishDigitsAndPhones(unittest.TestCase):
+    def test_english_digit_runs(self):
+        self.assertEqual(t("one two three four"), "1234")
+        self.assertEqual(t("zero five double five one two three four five six"), "+966555123456")
+        self.assertEqual(t("plus nine six six five zero one two three four five six seven"), "+966501234567")
+        self.assertEqual(t("صفر five double five واحد اتنين تلاتة اربعة خمسة ستة"), "+966555123456")
+
+    def test_lone_english_words_kept(self):
+        self.assertEqual(t("one"), "one")
+        self.assertEqual(t("I have two apples"), "I have two apples")
+
+    def test_egypt_and_landlines(self):
+        self.assertEqual(t("صفر واحد صفر واحد اتنين تلاتة اربعة خمسة ستة سبعة تمانية", country="EG"),
+                         "+201012345678")
+        self.assertEqual(t("صفر اتنين واحد اتنين تلاتة اربعة خمسة ستة سبعة تمانية", country="EG"),
+                         "+20212345678")
+        self.assertEqual(t("صفر تلاتة واحد اتنين تلاتة اربعة خمسة ستة سبعة", country="EG"),
+                         "+2031234567")
+        self.assertEqual(t("زائد اتنين صفر واحد صفر واحد اتنين تلاتة اربعة خمسة ستة سبعة تمانية"),
+                         "+201012345678")
+        self.assertEqual(t("صفر واحد واحد اتنين تلاتة اربعة خمسة ستة سبعة تمانية", country="SA"),
+                         "+966112345678")
+        self.assertEqual(t("صفر اتنين واحد اتنين تلاتة اربعة خمسة ستة سبعة", country="AE"),
+                         "+97121234567")
+        self.assertEqual(t("زائد تسعة ستة خمسة واحد اتنين تلاتة اربعة خمسة ستة سبعة تمانية"),
+                         "+96512345678")
+        self.assertEqual(t("+962791234567"), "+962791234567")
+        self.assertEqual(t("صفر واحد اتنين تلاتة اربعة خمسة ستة سبعة تمانية تسعة"), "0123456789")
+
+
+class MonthFirstAndHijri(unittest.TestCase):
+    def test_month_first_gregorian(self):
+        self.assertEqual(t("أكتوبر خمسة عشر ألفين وستة وعشرين"), "2026-10-15")
+        self.assertEqual(t("أكتوبر الخامس عشر ألفين وستة وعشرين"), "2026-10-15")
+        self.assertEqual(t("أكتوبر ١٥ ٢٠٢٦"), "2026-10-15")
+
+    def test_hijri_dates(self):
+        self.assertEqual(t("خمسة عشر رمضان ألف وأربعمية وسبعة وأربعين"), "1447-09-15 AH")
+        self.assertEqual(t("رمضان خمسة عشر 1447 هجرية"), "1447-09-15 AH")
+        self.assertEqual(t("ورمضان خمسة عشر ١٤٤٧ هـ"), "و1447-09-15 AH")
+        self.assertEqual(t("وأكتوبر ١٥ ٢٠٢٦"), "و2026-10-15")
+        self.assertEqual(t("خمسة عشر رمضان 1447 جــداً"), "1447-09-15 AH جــداً")
+        self.assertEqual(t("خمسة عشر صفر ألف وأربعمية وسبعة وأربعين"), "1447-02-15 AH")
+        self.assertEqual(t("صفر"), "صفر")
+        self.assertEqual(t("العاشر من رمضان"), "العاشر من رمضان")
+        self.assertEqual(t("عشرة فاصلة مية وخمسة وعشرين ريال"), "10.125 ريال")
+
+    def test_hijri_span(self):
+        r = normalize("الموعد خمسة عشر رمضان 1447")
+        self.assertEqual(r["spans"][0]["type"], "date")
+        self.assertEqual(r["spans"][0]["value"], "1447-09-15 AH")
 
 
 class Fixtures(unittest.TestCase):

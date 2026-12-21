@@ -59,7 +59,7 @@ _NUMS = _table({
     "ثمانين ثمانون تمانين": (80, "tens"),
     "تسعين تسعون": (90, "tens"),
     "مية مئة مائة ميت": (100, "hundred"),
-    "مئتين مئتان ميتين متين مائتين مائتان": (200, "hundred"),
+    "مئتين مئتان ميتين متين مائتين مائتان مئتا مائتا ميتا": (200, "hundred"),
     "ثلاثمائة ثلاثمئة ثلاثمية تلتمية تلاتمية ثلثمية": (300, "hundred"),
     "أربعمائة أربعمئة أربعمية ربعمية": (400, "hundred"),
     "خمسمائة خمسمئة خمسمية": (500, "hundred"),
@@ -177,13 +177,82 @@ def _number(toks, i):
     return j, total + cur, str(total + cur)
 
 
+_DECIMAL = _table(dict.fromkeys(["فاصلة فاصله نقطة بوينت point"], 1))
+_EN_DIGITS = dict(zip(
+    ["zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"],
+    ["0", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]))
+_HALF = {"نص", "نصف"}
+_QUARTER = {"ربع"}
+
+
+def _one_digit(t):
+    if t.digits is not None and len(t.digits) == 1:
+        return t.digits
+    v, kind = _kind(t)
+    if kind in ("zero", "unit"):
+        return str(v)
+    return _EN_DIGITS.get(t.key)
+
+
+def _frac_part(toks, j):
+    """Spoken fractional part after فاصلة/point. Digit-by-digit keeps leading zeros."""
+    n, digits, k = len(toks), [], j
+    while k < n and not (k > j and (toks[k].conj or toks[k - 1].post)):
+        d = _one_digit(toks[k])
+        if d is None:
+            break
+        digits.append(d)
+        k += 1
+    if digits and (digits[0] == "0" or len(digits) > 1):
+        return k, "".join(digits)
+    r = _number(toks, j)
+    if r:
+        return r[0], str(r[1])
+    if digits:
+        return k, "".join(digits)
+    return None
+
+
+def _decimal(toks, i):
+    """Parse N فاصلة M. Returns (end, whole, frac) or None."""
+    r = _number(toks, i)
+    if not r or r[0] >= len(toks) or toks[r[0] - 1].post:
+        return None
+    if toks[r[0]].key not in _DECIMAL or toks[r[0]].conj:
+        return None
+    frac = _frac_part(toks, r[0] + 1)
+    if not frac:
+        return None
+    return frac[0], r[1], frac[1]
+
+
+def _scale_half(toks, end, value):
+    """مليون ونص / ألف وربع: half or quarter of the last ألف/مليون scale."""
+    if end >= len(toks) or toks[end - 1].post or not toks[end].conj:
+        return end, value
+    key = toks[end].key
+    frac = 0.5 if key in _HALF else 0.25 if key in _QUARTER else None
+    if frac is None:
+        return end, value
+    if value >= 10 ** 6 and value % 10 ** 6 == 0:
+        return end + 1, value + int(10 ** 6 * frac)
+    if value >= 1000 and value % 1000 == 0:
+        return end + 1, value + int(1000 * frac)
+    return end, value
+
+
 def _match_number(toks, i, country):
     if toks[i].digits is not None:
         return None
+    dec = _decimal(toks, i)
+    if dec:
+        end, whole, frac = dec
+        return end, "number", "%d.%s" % (whole, frac)
     r = _number(toks, i)
     if not r:
         return None
     end, value, _ = r
+    end, value = _scale_half(toks, end, value)
     if end - i == 1 and (value < 11 or value in (100, 1000)):
         return None  # keep lone small words ("واحد صاحبي", "ألف مبروك")
     return end, "number", str(value)
@@ -191,24 +260,59 @@ def _match_number(toks, i, country):
 
 _PLUS = _table(dict.fromkeys(["زائد زايد plus بلس"], 1))
 _REPEAT = _table(dict(zip(["دبل دوبل double", "تريبل تربل triple"], [2, 3])))
-_CODES = dict(SA="966", AE="971")
+_CODES = dict(SA="966", AE="971", EG="20")
+
+
+def _nat_ok(cc, nat):
+    if cc == "966":
+        return re.fullmatch(r"5\d{8}|1[123467]\d{7}", nat)
+    if cc == "971":
+        return re.fullmatch(r"5\d{8}|[234679]\d{7}", nat)
+    if cc == "20":
+        return re.fullmatch(r"1[0125]\d{8}|2\d{8}|3\d{7}", nat)
+    if cc in ("965", "974", "973", "968"):
+        return re.fullmatch(r"\d{8}", nat)
+    if cc == "962":
+        return re.fullmatch(r"7\d{8}|[2356]\d{7}", nat)
+    return None
 
 
 def _e164(d, plus, country):
-    """Saudi / UAE mobile digit string -> E.164, else None."""
+    """Spoken digit string -> E.164 for supported MENA numbers, else None."""
     if d.startswith("00"):
         d, plus = d[2:], True
-    if plus or d[:3] in ("966", "971"):
-        cc, nat = d[:3], d[3:]
-        if cc not in ("966", "971"):
+    intl_ccs = ("966", "971", "965", "974", "973", "968", "962", "20")
+    if plus or d[:3] in ("966", "971", "965", "974", "973", "968", "962") or d[:2] == "20":
+        for cc in intl_ccs:
+            if d.startswith(cc):
+                nat = d[len(cc):]
+                if nat.startswith("0"):
+                    nat = nat[1:]
+                # MENA numbers other than SA/AE/EG need an explicit + or 00.
+                if cc not in ("966", "971", "20") and not plus:
+                    return None
+                if _nat_ok(cc, nat):
+                    return "+" + cc + nat
+                return None
+        if plus:
             return None
-        if nat.startswith("0"):
-            nat = nat[1:]
-    elif re.fullmatch(r"05\d{8}", d):
-        cc, nat = _CODES[country], d[1:]
-    else:
+    if country == "EG":
+        if re.fullmatch(r"01[0125]\d{8}", d):
+            return "+20" + d[1:]
+        if re.fullmatch(r"02\d{8}", d):
+            return "+20" + d[1:]
+        if re.fullmatch(r"03\d{7}", d):
+            return "+20" + d[1:]
         return None
-    return "+" + cc + nat if re.fullmatch(r"5\d{8}", nat) else None
+    if re.fullmatch(r"05\d{8}", d) and country in ("SA", "AE"):
+        return "+" + _CODES[country] + d[1:]
+    # Keep sequential OTP-like runs such as 0123456789 as plain digits.
+    sequential = d in ("0123456789", "123456789")
+    if country == "SA" and not sequential and re.fullmatch(r"01[123467]\d{7}", d):
+        return "+966" + d[1:]
+    if country == "AE" and not sequential and re.fullmatch(r"0[234679]\d{7}", d):
+        return "+971" + d[1:]
+    return None
 
 
 def _match_digits(toks, i, country):
@@ -224,11 +328,22 @@ def _match_digits(toks, i, country):
             break
         n = _REPEAT.get(t.key)
         if n:
-            r = _number(toks, j + 1) if j + 1 < len(toks) else None
-            if not r or len(r[2]) != 1 or toks[j + 1].conj:
+            nxt = toks[j + 1] if j + 1 < len(toks) else None
+            en = _EN_DIGITS.get(nxt.key) if nxt is not None else None
+            if en is not None and not nxt.conj:
+                parts.append(en * n)
+                j += 2
+                continue
+            r = _number(toks, j + 1) if nxt is not None else None
+            if not r or len(r[2]) != 1 or nxt.conj:
                 break
             parts.append(r[2] * n)
             j = r[0]
+            continue
+        en = _EN_DIGITS.get(t.key)
+        if en is not None:
+            parts.append(en)
+            j += 1
             continue
         r = _number(toks, j)
         if not r:
@@ -247,7 +362,11 @@ def _match_digits(toks, i, country):
         phone = _e164(d, plus or toks[i].plus, country)
         if phone:
             return j, "phone", phone
+    # English digit words count as a spoken digit run, but a lone "one" stays a word.
+    english = any(toks[k].key in _EN_DIGITS for k in range(i, j))
     if len(parts) > 1 and single and not literal and len(d) >= 3:
+        return j, "digits", d
+    if english and len(parts) > 1 and single and len(d) >= 3:
         return j, "digits", d
     return None
 
@@ -259,31 +378,72 @@ _SUBUNIT = _table(dict(zip(["هللة هللات هلل", "فلس فلوس فل�
 _CUR_ADJ = _table(dict.fromkeys(["سعودي سعودية إماراتي مصري أمريكي امريكي"], 1))
 
 
+def _money_cents(frac):
+    if len(frac) == 1:
+        return int(frac) * 10
+    if len(frac) == 2:
+        return int(frac)
+    return None
+
+
+def _half_cents(toks, j):
+    if j >= len(toks) or toks[j - 1].post or not toks[j].conj:
+        return None
+    if toks[j].key in _HALF:
+        return 50, j + 1
+    if toks[j].key in _QUARTER:
+        return 25, j + 1
+    return None
+
+
 def _match_money(toks, i, country):
     """Money: "ميتين وخمسين ريال" -> 250 SAR, "عشرة ريال وخمسين هللة" -> 10.50 SAR."""
     t, n = toks[i], len(toks)
     bare = False
+    frac = None
     if t.key in _DUAL:
         amount, code, j = 2, _DUAL[t.key], i + 1
     elif t.key in _CURRENCY:  # "جنيه وخمسين قرش": only with a subunit after it
         amount, code, j, bare = 1, _CURRENCY[t.key], i + 1, True
     else:
-        r = _number(toks, i)
-        if not r or r[0] >= n or toks[r[0] - 1].post:
-            return None
-        unit = toks[r[0]].key
-        if unit in _SUBUNIT and r[1] < 100:
-            return r[0] + 1, "money", "0.%02d %s" % (r[1], _SUBUNIT[unit])
-        if unit not in _CURRENCY:
-            return None
-        amount, code, j = r[1], _CURRENCY[unit], r[0] + 1
+        dec = _decimal(toks, i)
+        if dec and dec[0] < n and not toks[dec[0] - 1].post and toks[dec[0]].key in _CURRENCY:
+            end, amount, frac = dec
+            code, j = _CURRENCY[toks[end].key], end + 1
+        else:
+            r = _number(toks, i)
+            if not r or r[0] >= n or toks[r[0] - 1].post:
+                return None
+            end, amount = _scale_half(toks, r[0], r[1])
+            if end >= n or toks[end - 1].post:
+                return None
+            unit = toks[end].key
+            if unit in _SUBUNIT and amount < 100:
+                return end + 1, "money", "0.%02d %s" % (amount, _SUBUNIT[unit])
+            if unit not in _CURRENCY:
+                return None
+            code, j = _CURRENCY[unit], end + 1
     if j < n and toks[j].key in _CUR_ADJ and not toks[j - 1].post:
         j += 1
-    cents = None
-    if j < n and toks[j].conj and not toks[j - 1].post:
+    cents = _money_cents(frac) if frac is not None else None
+    if cents is None and frac is not None:
+        return None
+    if cents is None and j < n and toks[j].conj and not toks[j - 1].post:
         r = _number(toks, j)
         if r and r[1] < 100 and r[0] < n and _SUBUNIT.get(toks[r[0]].key) == code:
             cents, j = r[1], r[0] + 1
+        else:
+            half = _half_cents(toks, j)
+            if half:
+                cents, j = half
+                bare = False
+    elif cents is not None:
+        bare = False
+    if cents is None:
+        half = _half_cents(toks, j) if j < n else None
+        if half:
+            cents, j = half
+            bare = False
     if cents is None:
         return None if bare else (j, "money", "%d %s" % (amount, code))
     return j, "money", "%d.%02d %s" % (amount, cents, code)
@@ -401,8 +561,61 @@ def _month(toks, j):
     return None
 
 
+_HIJRI = _table(dict(zip([
+    "محرم", "صفر", "رجب", "شعبان", "رمضان", "شوال"], [1, 2, 7, 8, 9, 10])))
+_HIJRI2 = dict(zip([
+    ("ربيع", "الاول"), ("ربيع", "الثاني"), ("ربيع", "الاخر"),
+    ("جمادي", "الاولي"), ("جمادي", "الاول"),
+    ("جمادي", "الاخره"), ("جمادي", "الثانيه"), ("جمادي", "الاخر"),
+    ("ذو", "القعده"), ("ذي", "القعده"),
+    ("ذو", "الحجه"), ("ذي", "الحجه")], [3, 4, 4, 5, 5, 6, 6, 6, 11, 11, 12, 12]))
+_HIJRI_ERA = set(["هجري", "هجريه"])
+
+
+def _hijri_month(toks, j):
+    n = len(toks)
+    if j >= n:
+        return None
+    t = toks[j]
+    if t.key in _HIJRI:
+        return j + 1, _HIJRI[t.key]
+    if j + 1 < n and (t.key, toks[j + 1].key) in _HIJRI2:
+        return j + 2, _HIJRI2[t.key, toks[j + 1].key]
+    return None
+
+
+def _read_day(toks, j):
+    if j >= len(toks):
+        return None
+    if toks[j].key in _ORD:
+        return _ordinal(toks, j)
+    r = _number(toks, j)
+    return (r[0], r[1]) if r else None
+
+
+def _read_year(toks, j, lo, hi, hijri=False):
+    n = len(toks)
+    if j < n and toks[j].key in ("سنه", "عام"):
+        j += 1
+    r = _number(toks, j) if j < n else None
+    if not r or not lo <= r[1] <= hi:
+        return None
+    end = r[0]
+    if hijri and end < n:
+        if toks[end].key in _HIJRI_ERA or (toks[end].key == "ه" and ("ـ" in toks[end].core or toks[end].core == "ه")):
+            end += 1
+    return end, r[1]
+
+
+def _gregorian(year, month, day):
+    try:
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
 def _match_date(toks, i, country):
-    """[يوم الخميس] خمسة عشر [من] أكتوبر [سنة] ألفين وستة وعشرين -> 2026-10-15. Year required."""
+    """Day-first or month-first Gregorian/Hijri dates. Year required."""
     n, j = len(toks), i
     if toks[j].key == "يوم" and j + 1 < n and toks[j + 1].key in _WEEKDAY:
         j += 1
@@ -410,29 +623,50 @@ def _match_date(toks, i, country):
         j += 1
     if j >= n:
         return None
-    if toks[j].key in _ORD:
-        j, day = _ordinal(toks, j)
-    else:
-        r = _number(toks, j)
-        if not r:
-            return None
-        j, day = r[0], r[1]
-    if j < n and toks[j].key == "من":
-        j += 1
-    r = _month(toks, j)
-    if not r:
-        return None
-    j, month = r
-    if j < n and toks[j].key in ("سنه", "عام"):
-        j += 1
-    r = _number(toks, j) if j < n else None
-    if not r or not 1900 <= r[1] <= 2100:
-        return None
-    try:
-        d = datetime.date(r[1], month, day)
-    except ValueError:
-        return None
-    return r[0], "date", d.isoformat()
+
+    # Day-first: خمسة عشر [من] أكتوبر/رمضان [سنة] YEAR
+    day_r = _read_day(toks, j)
+    if day_r:
+        d_end, day = day_r
+        k = d_end
+        if k < n and toks[k].key == "من":
+            k += 1
+        month_r = _month(toks, k)
+        if month_r:
+            m_end, month = month_r
+            year_r = _read_year(toks, m_end, 1900, 2100)
+            if year_r:
+                iso = _gregorian(year_r[1], month, day)
+                if iso:
+                    return year_r[0], "date", iso
+        h_month = _hijri_month(toks, k)
+        if h_month and 1 <= day <= 30:
+            m_end, month = h_month
+            year_r = _read_year(toks, m_end, 1300, 1600, hijri=True)
+            if year_r:
+                return year_r[0], "date", "%04d-%02d-%02d AH" % (year_r[1], month, day)
+
+    # Month-first: أكتوبر/رمضان DAY YEAR
+    month_r = _month(toks, j)
+    if month_r:
+        m_end, month = month_r
+        day_r = _read_day(toks, m_end)
+        if day_r:
+            d_end, day = day_r
+            year_r = _read_year(toks, d_end, 1900, 2100)
+            if year_r:
+                iso = _gregorian(year_r[1], month, day)
+                if iso:
+                    return year_r[0], "date", iso
+    h_month = _hijri_month(toks, j)
+    if h_month:
+        m_end, month = h_month
+        day_r = _read_day(toks, m_end)
+        if day_r and 1 <= day_r[1] <= 30:
+            year_r = _read_year(toks, day_r[0], 1300, 1600, hijri=True)
+            if year_r:
+                return year_r[0], "date", "%04d-%02d-%02d AH" % (year_r[1], month, day_r[1])
+    return None
 
 
 # English letter names as spoken, in Arabic script. Keyed without alef normalization:
@@ -545,7 +779,7 @@ def _match_order(toks, i, country):
 _MATCHERS = [_match_email, _match_order, _match_date, _match_time, _match_money, _match_digits, _match_number]
 
 _KNOWN = (set(_NUMS) | set(_PLUS) | set(_REPEAT) | set(_CURRENCY) | set(_DUAL) | set(_SUBUNIT)
-          | set(_ORD) | set(_FRACTION))
+          | set(_ORD) | set(_FRACTION) | set(_DECIMAL) | set(_MONTHS) | set(_HIJRI))
 
 
 def normalize(text, country="SA"):
@@ -553,7 +787,7 @@ def normalize(text, country="SA"):
 
     Returns a dict: "text" (the normalized text) and "spans" (a list of dicts with
     "type", "raw" and "value", one per converted value, in order).
-    country ("SA" or "AE") picks the calling code for local 05... mobile numbers.
+    country ("SA", "AE" or "EG") picks the calling code for local mobile and landline numbers.
     """
     conv = text.translate(_DIGITS)  # 1:1 char map, so offsets match the input
     toks = _tokens(conv)

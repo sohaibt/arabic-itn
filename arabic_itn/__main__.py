@@ -8,8 +8,8 @@ from . import normalize
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="arabic-itn", description=__doc__)
-    ap.add_argument("--country", choices=["SA", "AE"], default="SA",
-                    help="calling code for local 05... mobile numbers (default SA)")
+    ap.add_argument("--country", choices=["SA", "AE", "EG"], default="SA",
+                    help="calling code for local mobile and landline numbers (default SA)")
     args = ap.parse_args(argv)
     for line in sys.stdin:
         if line.strip():
