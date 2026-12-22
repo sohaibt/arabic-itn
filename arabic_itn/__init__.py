@@ -115,11 +115,35 @@ def _kind(t):
     return _NUMS.get(t.key, (None, None)) if t.digits is None else (None, None)
 
 
+def _lead_fraction(toks, i):
+    """نص مليون / ربع مليون: a half or quarter in front of ألف or مليون.
+
+    "و" plus a smaller number may follow ("نص مليون وخمسين ألف" -> 550000).
+    Returns (end, value) or None.
+    """
+    key = toks[i].key
+    frac = 0.5 if key in _HALF else 0.25 if key in _QUARTER else None
+    if frac is None or i + 1 >= len(toks) or toks[i].post or toks[i + 1].conj:
+        return None
+    v, kind = _kind(toks[i + 1])
+    if kind != "big" or v not in (1000, 10 ** 6):
+        return None
+    end, value = i + 2, int(v * frac)
+    if end < len(toks) and toks[end].conj and not toks[end - 1].post:
+        r = _number(toks, end)
+        if r and r[1] < value:
+            end, value = r[0], value + r[1]
+    return end, value
+
+
 def _number(toks, i):
     """Parse one spoken number at toks[i]. Returns (end, value, digit_string) or None."""
     t = toks[i]
     if t.digits is not None:
         return i + 1, int(t.digits), t.digits
+    lead = _lead_fraction(toks, i)
+    if lead:
+        return lead[0], lead[1], str(lead[1])
     v, kind = _kind(t)
     if kind is None or kind == "plural":
         return None
@@ -226,10 +250,12 @@ def _decimal(toks, i):
     return frac[0], r[1], frac[1]
 
 
-def _scale_half(toks, end, value):
+def _scale_half(toks, start, end, value):
     """مليون ونص / ألف وربع: half or quarter of the last ألف/مليون scale."""
     if end >= len(toks) or toks[end - 1].post or not toks[end].conj:
         return end, value
+    if toks[start].key in _HALF or toks[start].key in _QUARTER:
+        return end, value  # "نص مليون ونص" has no clear value: leave the trailing ونص
     key = toks[end].key
     frac = 0.5 if key in _HALF else 0.25 if key in _QUARTER else None
     if frac is None:
@@ -252,7 +278,7 @@ def _match_number(toks, i, country):
     if not r:
         return None
     end, value, _ = r
-    end, value = _scale_half(toks, end, value)
+    end, value = _scale_half(toks, i, end, value)
     if end - i == 1 and (value < 11 or value in (100, 1000)):
         return None  # keep lone small words ("واحد صاحبي", "ألف مبروك")
     return end, "number", str(value)
@@ -414,7 +440,7 @@ def _match_money(toks, i, country):
             r = _number(toks, i)
             if not r or r[0] >= n or toks[r[0] - 1].post:
                 return None
-            end, amount = _scale_half(toks, r[0], r[1])
+            end, amount = _scale_half(toks, i, r[0], r[1])
             if end >= n or toks[end - 1].post:
                 return None
             unit = toks[end].key

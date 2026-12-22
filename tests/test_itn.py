@@ -44,6 +44,14 @@ class Numbers(unittest.TestCase):
         r = normalize("عمري خمسة وعشرين سنة")
         self.assertEqual(r["spans"], [{"type": "number", "raw": "خمسة وعشرين", "value": "25"}])
 
+    def test_leading_half_of_scale(self):
+        r = normalize("نصف مليون ريال")
+        self.assertEqual(r["text"], "500000 SAR")
+        self.assertEqual(r["spans"], [{"type": "money", "raw": "نصف مليون ريال", "value": "500000 SAR"}])
+        self.assertEqual(t("ربع مليون ريال"), "250000 SAR")
+        self.assertEqual(t("نص مليون وخمسين ألف ريال"), "550000 SAR")
+        self.assertEqual(t("نص ساعة"), "نص ساعة")
+
     def test_conjunction_prefix_kept(self):
         self.assertEqual(t("كتاب وخمسة وعشرين قلم"), "كتاب و25 قلم")
 
